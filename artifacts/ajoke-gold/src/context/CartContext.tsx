@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useMemo } from 'react';
+import React, { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
 import { Product } from '@/data/products';
+import { useStore } from '@/context/StoreContext';
 
 export type Currency = 'AED' | 'USD' | 'NGN';
 
@@ -18,21 +19,17 @@ interface CartContextType {
   currency: Currency;
   setCurrency: (c: Currency) => void;
   formatPrice: (priceInAED: number) => string;
+  gramsToAED: (weightInGrams: number) => number;
   totalItems: number;
   subtotal: number;
   subtotalInNGN: number;
   subtotalInUSD: number;
+  subtotalInSelectedCurrency: number;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-const GOLD_PRICE_PER_GRAM_NGN = 180000;
-
-const EXCHANGE_RATES: Record<Currency, number> = {
-  AED: 1,
-  USD: 0.272,
-  NGN: 365.5,
-};
+const CART_STORAGE_KEY = 'ajoke_gold_cart_v1';
 
 const CURRENCY_SYMBOLS: Record<Currency, string> = {
   AED: 'د.إ',
@@ -40,15 +37,45 @@ const CURRENCY_SYMBOLS: Record<Currency, string> = {
   NGN: '₦',
 };
 
+// Static fallback export for any legacy callers outside React context
 export const gramsToAED = (weightInGrams: number): number => {
-  return (weightInGrams * GOLD_PRICE_PER_GRAM_NGN) / EXCHANGE_RATES.NGN;
+  return (weightInGrams * 180000) / 365.5;
 };
 
+function loadInitialCart(): CartItem[] {
+  try {
+    const raw = localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const { settings, gramsToAED: dynamicGramsToAED } = useStore();
+  const [cart, setCart] = useState<CartItem[]>(loadInitialCart);
   const [currency, setCurrency] = useState<Currency>('AED');
 
-  const addToCart = (product: Product) => {
+  useEffect(() => {
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [cart]);
+
+  const exchangeRates: Record<Currency, number> = useMemo(
+    () => ({
+      AED: 1,
+      USD: settings.rate_usd_per_aed,
+      NGN: settings.rate_ngn_per_aed,
+    }),
+    [settings.rate_usd_per_aed, settings.rate_ngn_per_aed]
+  );
+
+  const addToCart = useCallback((product: Product) => {
     setCart((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
       if (existing) {
@@ -58,21 +85,21 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return [...prev, { product, quantity: 1 }];
     });
-  };
+  }, []);
 
-  const removeFromCart = (productId: string) => {
+  const removeFromCart = useCallback((productId: string) => {
     setCart((prev) => prev.filter((item) => item.product.id !== productId));
-  };
+  }, []);
 
-  const incrementQuantity = (productId: string) => {
+  const incrementQuantity = useCallback((productId: string) => {
     setCart((prev) =>
       prev.map((item) =>
         item.product.id === productId ? { ...item, quantity: item.quantity + 1 } : item
       )
     );
-  };
+  }, []);
 
-  const decrementQuantity = (productId: string) => {
+  const decrementQuantity = useCallback((productId: string) => {
     setCart((prev) =>
       prev.map((item) =>
         item.product.id === productId
@@ -80,36 +107,48 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : item
       )
     );
-  };
+  }, []);
 
-  const clearCart = () => setCart([]);
+  const clearCart = useCallback(() => {
+    setCart([]);
+    try {
+      localStorage.removeItem(CART_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  }, []);
 
-  const formatPrice = (priceInAED: number) => {
-    const converted = priceInAED * EXCHANGE_RATES[currency];
-    return `${CURRENCY_SYMBOLS[currency]} ${converted.toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-  };
+  const formatPrice = useCallback(
+    (priceInAED: number) => {
+      const converted = priceInAED * exchangeRates[currency];
+      return `${CURRENCY_SYMBOLS[currency]} ${converted.toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+    },
+    [currency, exchangeRates]
+  );
 
-  // ✅ Counts items correctly
   const totalItems = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
     [cart]
   );
 
-  // ✅ Calculates price correctly
   const subtotal = useMemo(
     () =>
       cart.reduce((sum, item) => {
-        const priceAED = gramsToAED(item.product.weightInGrams);
+        const priceAED = dynamicGramsToAED(item.product.weightInGrams);
         return sum + priceAED * item.quantity;
       }, 0),
-    [cart]
+    [cart, dynamicGramsToAED]
   );
 
-  const subtotalInNGN = useMemo(() => subtotal * EXCHANGE_RATES.NGN, [subtotal]);
-  const subtotalInUSD = useMemo(() => subtotal * EXCHANGE_RATES.USD, [subtotal]);
+  const subtotalInNGN = useMemo(() => subtotal * exchangeRates.NGN, [subtotal, exchangeRates.NGN]);
+  const subtotalInUSD = useMemo(() => subtotal * exchangeRates.USD, [subtotal, exchangeRates.USD]);
+  const subtotalInSelectedCurrency = useMemo(
+    () => subtotal * exchangeRates[currency],
+    [subtotal, currency, exchangeRates]
+  );
 
   return (
     <CartContext.Provider
@@ -123,10 +162,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         currency,
         setCurrency,
         formatPrice,
+        gramsToAED: dynamicGramsToAED,
         totalItems,
         subtotal,
         subtotalInNGN,
         subtotalInUSD,
+        subtotalInSelectedCurrency,
       }}
     >
       {children}

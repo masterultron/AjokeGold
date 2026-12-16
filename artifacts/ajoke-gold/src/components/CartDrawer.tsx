@@ -4,10 +4,10 @@ import { X, Plus, Minus, ArrowRight, CheckCircle2 } from 'lucide-react';
 // import { useCart } from '@/context/CartContext';
 import { Button } from '@/components/ui/button';
 import { useLocation } from 'wouter';
-import { useCart, gramsToAED } from '@/context/CartContext';
+import { useCart } from '@/context/CartContext';
 
 export const CartDrawer: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
-  const { cart, removeFromCart, incrementQuantity, decrementQuantity, subtotal, formatPrice } = useCart();
+  const { cart, removeFromCart, incrementQuantity, decrementQuantity, subtotal, formatPrice, gramsToAED } = useCart();
   const [, setLocation] = useLocation();
   const [isInquiryOpen, setIsInquiryOpen] = useState(false);
 
