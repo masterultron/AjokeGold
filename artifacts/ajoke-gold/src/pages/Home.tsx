@@ -1,13 +1,15 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'wouter';
-import { products, gramsToAED } from '@/data/products';
+import { useStore } from '@/context/StoreContext';
 import { useCart } from '@/context/CartContext';
 import { ArrowRight } from 'lucide-react';
 
 export default function Home() {
+  const { inStockProducts, gramsToAED } = useStore();
   const { formatPrice } = useCart();
-  const featured = products.slice(0, 3);
+  const featuredList = inStockProducts.filter((p) => p.featured);
+  const featured = (featuredList.length > 0 ? featuredList : inStockProducts).slice(0, 3);
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white">

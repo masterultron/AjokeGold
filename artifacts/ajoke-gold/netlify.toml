@@ -3,6 +3,9 @@
   publish = "dist"
   functions = "netlify/functions"
 
+[functions."sync-gold-price-scheduled"]
+  schedule = "0 6 * * *"
+
 [[redirects]]
   from = "/api/order-notify"
   to = "/.netlify/functions/order-notify"

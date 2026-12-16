@@ -4,9 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node init && vite",
-    "build": "node init && vite build",
-    "serve": "vite preview"
+    "dev": "vite",
+    "build": "vite build",
+    "serve": "vite preview",
+    "seed": "node scripts/seed-supabase.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "latest",
@@ -40,6 +41,7 @@
     "@radix-ui/react-tooltip": "latest",
     "@stripe/react-stripe-js": "^6.2.0",
     "@stripe/stripe-js": "^9.2.0",
+    "@supabase/supabase-js": "^2.120.1",
     "class-variance-authority": "latest",
     "clsx": "latest",
     "cmdk": "latest",
